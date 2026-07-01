@@ -1,0 +1,23 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: trip-splitter-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: trip_splitter
+      MYSQL_USER: trip_user
+      MYSQL_PASSWORD: trip_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - trip_splitter_data:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  trip_splitter_data:
