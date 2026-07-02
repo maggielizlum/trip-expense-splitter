@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link as RouterLink, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -7,24 +7,21 @@ import {
   Chip,
   CircularProgress,
   Container,
-  IconButton,
-  Link,
-  List,
-  ListItem,
-  ListItemText,
   Paper,
   Typography,
 } from '@mui/material';
-import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { apiFetch } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import AddMemberForm from '../components/AddMemberForm';
-import BalanceSummary from '../components/BalanceSummary';
 import ExpenseFormDialog from '../components/ExpenseFormDialog';
 import ExpenseList from '../components/ExpenseList';
+import MembersAndBalances from '../components/MembersAndBalances';
+import SpendingSummary from '../components/SpendingSummary';
+import { colors } from '../theme';
 
 export default function TripDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [trip, setTrip] = useState(null);
   const [members, setMembers] = useState([]);
@@ -84,16 +81,6 @@ export default function TripDetailPage() {
     refreshBalances();
   }
 
-  async function handleRemoveMember(memberId) {
-    try {
-      await apiFetch(`/api/trips/${id}/members/${memberId}`, { method: 'DELETE' });
-      setMembers((current) => current.filter((member) => member.id !== memberId));
-      await refreshBalances();
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
   function openAddExpense() {
     setEditingExpense(null);
     setExpenseDialogOpen(true);
@@ -122,104 +109,145 @@ export default function TripDetailPage() {
   if (loading) {
     return (
       <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-        <CircularProgress />
+        <CircularProgress sx={{ color: colors.yellow }} />
       </Box>
     );
   }
 
   if (error && !trip) {
     return (
-      <Container maxWidth="md" sx={{ py: 4 }}>
+      <Container maxWidth="lg" sx={{ py: 4 }}>
         <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>
-        <Link component={RouterLink} to="/">
+        <Button
+          variant="outlined"
+          startIcon={<ArrowBackIcon />}
+          onClick={() => navigate('/')}
+          sx={{
+            color: colors.white,
+            borderColor: colors.lightPurple,
+            '&:hover': { borderColor: colors.yellow, bgcolor: `${colors.yellow}22` },
+          }}
+        >
           Back to trips
-        </Link>
+        </Button>
       </Container>
     );
   }
 
   return (
-    <Container maxWidth="md" sx={{ py: 4 }}>
-      <Link component={RouterLink} to="/" sx={{ display: 'inline-block', mb: 2 }}>
-        &larr; Back to trips
-      </Link>
+    <Container maxWidth="lg" sx={{ py: 4 }}>
+      <Button
+        variant="outlined"
+        startIcon={<ArrowBackIcon />}
+        onClick={() => navigate('/')}
+        sx={{
+          mb: 2,
+          color: colors.white,
+          borderColor: colors.lightPurple,
+          '&:hover': { borderColor: colors.yellow, bgcolor: `${colors.yellow}22` },
+        }}
+      >
+        Back to trips
+      </Button>
 
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Typography variant="h4" component="h1">
-            {trip.name}
-          </Typography>
-          <Chip label={trip.baseCurrency} size="small" />
-        </Box>
-        <Button variant="contained" onClick={openAddExpense}>
-          Add expense
-        </Button>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 3 }}>
+        <Typography variant="h4" component="h1" sx={{ color: colors.white }}>
+          {trip.name}
+        </Typography>
+        <Chip
+          label={trip.baseCurrency}
+          size="small"
+          sx={{
+            bgcolor: colors.yellow,
+            color: colors.darkPurple,
+          }}
+        />
       </Box>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
-      <Paper sx={{ p: 3, mb: 3 }}>
-        <Typography variant="h6" gutterBottom>
-          Who owes what
-        </Typography>
-        <BalanceSummary
-          balances={balances}
-          settlements={settlements}
-          currency={trip.baseCurrency}
-        />
-      </Paper>
-
-      <Paper sx={{ p: 3, mb: 3 }}>
-        <Typography variant="h6" gutterBottom>
-          Expenses
-        </Typography>
-        <ExpenseList
-          tripId={id}
-          currency={trip.baseCurrency}
-          expenses={expenses}
-          onChanged={handleExpensesChanged}
-          onEdit={openEditExpense}
-        />
-      </Paper>
-
-      <Paper sx={{ p: 3, mb: 3 }}>
-        <Typography variant="h6" gutterBottom>
-          Members
-        </Typography>
-        <List dense>
-          {members.map((member) => (
-            <ListItem
-              key={member.id}
-              secondaryAction={
-                member.id !== user.id && member.id !== trip.createdByUserId ? (
-                  <IconButton
-                    edge="end"
-                    aria-label={`Remove ${member.username}`}
-                    onClick={() => handleRemoveMember(member.id)}
-                  >
-                    <DeleteOutlinedIcon />
-                  </IconButton>
-                ) : null
-              }
-            >
-              <ListItemText
-                primary={member.displayName}
-                secondary={`@${member.username}${member.id === user.id ? ' (you)' : ''}${member.id === trip.createdByUserId ? ' (creator)' : ''}`}
-              />
-            </ListItem>
-          ))}
-        </List>
-
-        <Box sx={{ mt: 2 }}>
-          <Typography variant="subtitle2" gutterBottom>
-            Add member by username
-          </Typography>
-          <AddMemberForm
+      <Box
+        sx={{
+          display: 'flex',
+          flexDirection: { xs: 'column', md: 'row' },
+          gap: 3,
+          alignItems: 'stretch',
+        }}
+      >
+        <Paper
+          elevation={3}
+          sx={{
+            flex: { md: '2 1 0' },
+            p: 3,
+            bgcolor: colors.white,
+            border: `2px solid ${colors.lightPurple}`,
+          }}
+        >
+          <Box
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              mb: 2,
+              gap: 2,
+              flexWrap: 'wrap',
+            }}
+          >
+            <Typography variant="h6" sx={{ color: colors.purple }}>
+              Expenses
+            </Typography>
+            <Button variant="contained" color="secondary" onClick={openAddExpense}>
+              Add expense
+            </Button>
+          </Box>
+          <ExpenseList
             tripId={id}
-            onAdded={handleMemberAdded}
-            existingUsernames={members.map((member) => member.username)}
+            baseCurrency={trip.baseCurrency}
+            expenses={expenses}
+            onChanged={handleExpensesChanged}
+            onEdit={openEditExpense}
           />
-        </Box>
+        </Paper>
+
+        <Paper
+          elevation={3}
+          sx={{
+            flex: { md: '1 1 0' },
+            p: 3,
+            bgcolor: colors.lightPurple,
+            border: `2px solid ${colors.purple}`,
+          }}
+        >
+          <Typography variant="h6" sx={{ color: colors.purple, mb: 2 }}>
+            Members & Balances
+          </Typography>
+          <MembersAndBalances
+            tripId={id}
+            members={members}
+            balances={balances}
+            settlements={settlements}
+            currency={trip.baseCurrency}
+            currentUserId={user.id}
+            createdByUserId={trip.createdByUserId}
+            onMemberAdded={handleMemberAdded}
+          />
+        </Paper>
+      </Box>
+
+      <Paper
+        elevation={3}
+        sx={{
+          mt: 3,
+          p: 3,
+          bgcolor: colors.white,
+          border: `2px solid ${colors.lightPurple}`,
+        }}
+      >
+        <SpendingSummary
+          expenses={expenses}
+          memberCount={members.length}
+          currency={trip.baseCurrency}
+        />
       </Paper>
 
       <ExpenseFormDialog
@@ -227,7 +255,7 @@ export default function TripDetailPage() {
         onClose={() => setExpenseDialogOpen(false)}
         tripId={id}
         members={members}
-        currency={trip.baseCurrency}
+        baseCurrency={trip.baseCurrency}
         expense={editingExpense}
         onSaved={handleExpenseSaved}
       />

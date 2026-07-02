@@ -1,13 +1,21 @@
 import { Router } from 'express';
 import pool from '../db.js';
+import { parseCategory } from '../constants/categories.js';
+import { convertCurrency, isSupportedCurrency } from '../services/exchangeRates.js';
 
 const router = Router({ mergeParams: true });
+
+const CURRENCY_PATTERN = /^[A-Z]{3}$/;
 
 function formatExpense(row) {
   return {
     id: row.id,
     title: row.title,
     amount: Number(row.amount),
+    currency: row.currency,
+    amountInBase: Number(row.amount_in_base),
+    exchangeRate: Number(row.exchange_rate),
+    category: row.category,
     paidByUserId: row.paid_by_user_id,
     paidBy: {
       id: row.paid_by_user_id,
@@ -26,6 +34,14 @@ function parseAmount(value) {
   return Math.round(amount * 100) / 100;
 }
 
+function parseCurrency(value) {
+  const currency = String(value ?? '').trim().toUpperCase();
+  if (!CURRENCY_PATTERN.test(currency)) {
+    return null;
+  }
+  return currency;
+}
+
 async function isTripMember(tripId, userId) {
   const [rows] = await pool.query(
     'SELECT 1 FROM trip_members WHERE trip_id = ? AND user_id = ?',
@@ -34,11 +50,39 @@ async function isTripMember(tripId, userId) {
   return rows.length > 0;
 }
 
+async function getTripBaseCurrency(tripId) {
+  const [rows] = await pool.query(
+    'SELECT base_currency FROM trips WHERE id = ?',
+    [tripId],
+  );
+  return rows[0]?.base_currency ?? null;
+}
+
+async function buildExpenseValues(tripId, amount, currency) {
+  const baseCurrency = await getTripBaseCurrency(tripId);
+  if (!baseCurrency) {
+    throw new Error('Trip not found');
+  }
+
+  const conversion = await convertCurrency(amount, currency, baseCurrency);
+
+  return {
+    amount: conversion.originalAmount,
+    currency: conversion.fromCurrency,
+    amountInBase: conversion.convertedAmount,
+    exchangeRate: conversion.exchangeRate,
+  };
+}
+
 const EXPENSE_SELECT = `
   SELECT
     e.id,
     e.title,
     e.amount,
+    e.currency,
+    e.amount_in_base,
+    e.exchange_rate,
+    e.category,
     e.paid_by_user_id,
     e.created_at,
     u.display_name AS paid_by_display_name,
@@ -66,6 +110,8 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   const title = req.body?.title?.trim();
   const amount = parseAmount(req.body?.amount);
+  const currency = parseCurrency(req.body?.currency);
+  const category = parseCategory(req.body?.category);
   const paidByUserId = Number(req.body?.paidByUserId);
 
   if (!title) {
@@ -76,18 +122,43 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'Amount must be a positive number' });
   }
 
+  if (!currency) {
+    return res.status(400).json({ error: 'A valid 3-letter currency code is required' });
+  }
+
+  if (!category) {
+    return res.status(400).json({ error: 'A valid category is required' });
+  }
+
   if (!Number.isInteger(paidByUserId) || paidByUserId <= 0) {
     return res.status(400).json({ error: 'A valid payer is required' });
   }
 
   try {
+    if (!(await isSupportedCurrency(currency))) {
+      return res.status(400).json({ error: 'Unsupported currency code' });
+    }
+
     if (!(await isTripMember(req.tripId, paidByUserId))) {
       return res.status(400).json({ error: 'Payer must be a member of this trip' });
     }
 
+    const expenseValues = await buildExpenseValues(req.tripId, amount, currency);
+
     const [result] = await pool.query(
-      'INSERT INTO expenses (trip_id, title, amount, paid_by_user_id) VALUES (?, ?, ?, ?)',
-      [req.tripId, title, amount, paidByUserId],
+      `INSERT INTO expenses
+        (trip_id, title, amount, currency, amount_in_base, exchange_rate, category, paid_by_user_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        req.tripId,
+        title,
+        expenseValues.amount,
+        expenseValues.currency,
+        expenseValues.amountInBase,
+        expenseValues.exchangeRate,
+        category,
+        paidByUserId,
+      ],
     );
 
     const [rows] = await pool.query(
@@ -98,7 +169,7 @@ router.post('/', async (req, res) => {
     res.status(201).json({ expense: formatExpense(rows[0]) });
   } catch (error) {
     console.error('Create expense failed:', error.message);
-    res.status(500).json({ error: 'Could not create expense' });
+    res.status(502).json({ error: error.message || 'Could not create expense' });
   }
 });
 
@@ -106,6 +177,8 @@ router.put('/:expenseId', async (req, res) => {
   const expenseId = Number(req.params.expenseId);
   const title = req.body?.title?.trim();
   const amount = parseAmount(req.body?.amount);
+  const currency = parseCurrency(req.body?.currency);
+  const category = parseCategory(req.body?.category);
   const paidByUserId = Number(req.body?.paidByUserId);
 
   if (!Number.isInteger(expenseId) || expenseId <= 0) {
@@ -120,11 +193,23 @@ router.put('/:expenseId', async (req, res) => {
     return res.status(400).json({ error: 'Amount must be a positive number' });
   }
 
+  if (!currency) {
+    return res.status(400).json({ error: 'A valid 3-letter currency code is required' });
+  }
+
+  if (!category) {
+    return res.status(400).json({ error: 'A valid category is required' });
+  }
+
   if (!Number.isInteger(paidByUserId) || paidByUserId <= 0) {
     return res.status(400).json({ error: 'A valid payer is required' });
   }
 
   try {
+    if (!(await isSupportedCurrency(currency))) {
+      return res.status(400).json({ error: 'Unsupported currency code' });
+    }
+
     const [existing] = await pool.query(
       'SELECT id FROM expenses WHERE id = ? AND trip_id = ?',
       [expenseId, req.tripId],
@@ -138,9 +223,23 @@ router.put('/:expenseId', async (req, res) => {
       return res.status(400).json({ error: 'Payer must be a member of this trip' });
     }
 
+    const expenseValues = await buildExpenseValues(req.tripId, amount, currency);
+
     await pool.query(
-      'UPDATE expenses SET title = ?, amount = ?, paid_by_user_id = ? WHERE id = ? AND trip_id = ?',
-      [title, amount, paidByUserId, expenseId, req.tripId],
+      `UPDATE expenses
+       SET title = ?, amount = ?, currency = ?, amount_in_base = ?, exchange_rate = ?, category = ?, paid_by_user_id = ?
+       WHERE id = ? AND trip_id = ?`,
+      [
+        title,
+        expenseValues.amount,
+        expenseValues.currency,
+        expenseValues.amountInBase,
+        expenseValues.exchangeRate,
+        category,
+        paidByUserId,
+        expenseId,
+        req.tripId,
+      ],
     );
 
     const [rows] = await pool.query(
@@ -151,7 +250,7 @@ router.put('/:expenseId', async (req, res) => {
     res.json({ expense: formatExpense(rows[0]) });
   } catch (error) {
     console.error('Update expense failed:', error.message);
-    res.status(500).json({ error: 'Could not update expense' });
+    res.status(502).json({ error: error.message || 'Could not update expense' });
   }
 });
 

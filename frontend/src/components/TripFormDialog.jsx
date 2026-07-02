@@ -10,7 +10,7 @@ import {
   TextField,
 } from '@mui/material';
 import { apiFetch } from '../api/client';
-import { CURRENCIES } from '../constants/currencies';
+import CurrencyAutocomplete from './CurrencyAutocomplete';
 
 export default function TripFormDialog({ open, onClose, onCreated }) {
   const [name, setName] = useState('');
@@ -59,18 +59,13 @@ export default function TripFormDialog({ open, onClose, onCreated }) {
             autoFocus
             placeholder="e.g. Iceland 2026"
           />
-          <TextField
-            select
-            label="Currency"
+          <CurrencyAutocomplete
+            label="Base currency"
             value={baseCurrency}
-            onChange={(e) => setBaseCurrency(e.target.value)}
-          >
-            {CURRENCIES.map((code) => (
-              <MenuItem key={code} value={code}>
-                {code}
-              </MenuItem>
-            ))}
-          </TextField>
+            onChange={setBaseCurrency}
+            preferredCode="USD"
+            required
+          />
           {error && <Alert severity="error">{error}</Alert>}
         </DialogContent>
         <DialogActions>

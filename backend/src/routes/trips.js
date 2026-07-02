@@ -4,12 +4,9 @@ import { requireAuth } from '../middleware/auth.js';
 import { requireTripMember } from '../middleware/trip.js';
 import expenseRoutes from './expenses.js';
 import { calculateBalances, suggestSettlements } from '../services/balances.js';
+import { isSupportedCurrency } from '../services/exchangeRates.js';
 
 const router = Router();
-
-const ALLOWED_CURRENCIES = new Set([
-  'USD', 'EUR', 'GBP', 'CAD', 'MXN', 'JPY', 'AUD', 'CHF', 'SEK', 'NOK',
-]);
 
 function formatTrip(row) {
   return {
@@ -58,8 +55,17 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ error: 'Trip name is required' });
   }
 
-  if (!ALLOWED_CURRENCIES.has(currency)) {
-    return res.status(400).json({ error: 'Unsupported currency' });
+  if (!/^[A-Z]{3}$/.test(currency)) {
+    return res.status(400).json({ error: 'Currency must be a 3-letter code' });
+  }
+
+  try {
+    if (!(await isSupportedCurrency(currency))) {
+      return res.status(400).json({ error: 'Unsupported currency code' });
+    }
+  } catch (error) {
+    console.error('Currency validation failed:', error.message);
+    return res.status(502).json({ error: error.message });
   }
 
   const connection = await pool.getConnection();
@@ -207,7 +213,7 @@ router.get('/:id/balances', requireTripMember, async (req, res) => {
     );
 
     const [expenseRows] = await pool.query(
-      'SELECT id, amount, paid_by_user_id FROM expenses WHERE trip_id = ?',
+      'SELECT id, amount_in_base, paid_by_user_id FROM expenses WHERE trip_id = ?',
       [req.tripId],
     );
 
@@ -218,7 +224,7 @@ router.get('/:id/balances', requireTripMember, async (req, res) => {
     }));
 
     const expenses = expenseRows.map((row) => ({
-      amount: Number(row.amount),
+      amount: Number(row.amount_in_base),
       paidByUserId: row.paid_by_user_id,
     }));
 

@@ -1,16 +1,17 @@
 import { useState } from 'react';
-import { Link as RouterLink, Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import {
   Alert,
   Box,
   Button,
   Container,
-  Link,
   Paper,
+  Stack,
   TextField,
   Typography,
 } from '@mui/material';
 import { useAuth } from '../context/AuthContext';
+import { colors } from '../theme';
 
 export default function RegisterPage() {
   const { register, isAuthenticated } = useAuth();
@@ -43,10 +44,16 @@ export default function RegisterPage() {
 
   return (
     <Container maxWidth="sm" sx={{ py: 6 }}>
-      <Typography variant="h4" component="h1" gutterBottom>
+      <Typography variant="h4" component="h1" gutterBottom sx={{ color: colors.white }}>
         Create account
       </Typography>
-      <Paper sx={{ p: 3 }}>
+      <Paper
+        sx={{
+          p: 3,
+          bgcolor: colors.white,
+          border: `2px solid ${colors.lightPurple}`,
+        }}
+      >
         <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {error && <Alert severity="error">{error}</Alert>}
           <TextField
@@ -73,16 +80,18 @@ export default function RegisterPage() {
             autoComplete="new-password"
             helperText="At least 6 characters"
           />
-          <Button type="submit" variant="contained" disabled={submitting}>
+          <Button type="submit" variant="contained" color="secondary" disabled={submitting}>
             {submitting ? 'Creating account...' : 'Register'}
           </Button>
         </Box>
-        <Typography sx={{ mt: 2 }}>
-          Already have an account?{' '}
-          <Link component={RouterLink} to="/login">
+        <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 2 }}>
+          <Typography variant="body2" color="text.secondary">
+            Already have an account?
+          </Typography>
+          <Button variant="outlined" size="small" onClick={() => navigate('/login')}>
             Log in
-          </Link>
-        </Typography>
+          </Button>
+        </Stack>
       </Paper>
     </Container>
   );

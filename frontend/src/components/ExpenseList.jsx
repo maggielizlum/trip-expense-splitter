@@ -16,12 +16,20 @@ import {
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import { apiFetch } from '../api/client';
-
+import { getCategoryLabel } from '../constants/categories';
 import { formatMoney } from '../utils/money';
+
+function formatExpenseAmount(expense, baseCurrency) {
+  const original = formatMoney(expense.amount, expense.currency);
+  if (expense.currency === baseCurrency) {
+    return original;
+  }
+  return `${original} (≈ ${formatMoney(expense.amountInBase, baseCurrency)})`;
+}
 
 export default function ExpenseList({
   tripId,
-  currency,
+  baseCurrency,
   expenses,
   onChanged,
   onEdit,
@@ -72,12 +80,14 @@ export default function ExpenseList({
                 <IconButton
                   aria-label={`Edit ${expense.title}`}
                   onClick={() => onEdit(expense)}
+                  sx={{ color: 'primary.main' }}
                 >
                   <EditOutlinedIcon />
                 </IconButton>
                 <IconButton
                   aria-label={`Delete ${expense.title}`}
                   onClick={() => setDeleteTarget(expense)}
+                  sx={{ color: 'error.main' }}
                 >
                   <DeleteOutlinedIcon />
                 </IconButton>
@@ -86,7 +96,7 @@ export default function ExpenseList({
           >
             <ListItemText
               primary={expense.title}
-              secondary={`Paid by ${expense.paidBy.displayName} · ${formatMoney(expense.amount, currency)}`}
+              secondary={`${getCategoryLabel(expense.category ?? 'other')} · Paid by ${expense.paidBy.displayName} · ${formatExpenseAmount(expense, baseCurrency)}`}
             />
           </ListItem>
         ))}
@@ -96,7 +106,8 @@ export default function ExpenseList({
         <DialogTitle>Delete expense?</DialogTitle>
         <DialogContent>
           <Typography>
-            Remove &ldquo;{deleteTarget?.title}&rdquo; ({formatMoney(deleteTarget?.amount ?? 0, currency)})?
+            Remove &ldquo;{deleteTarget?.title}&rdquo;
+            {deleteTarget && ` (${formatExpenseAmount(deleteTarget, baseCurrency)})`}?
           </Typography>
         </DialogContent>
         <DialogActions>
