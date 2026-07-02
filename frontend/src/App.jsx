@@ -4,6 +4,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import DashboardPage from './pages/DashboardPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
+import TripDetailPage from './pages/TripDetailPage';
 
 export default function App() {
   return (
@@ -17,6 +18,14 @@ export default function App() {
             element={(
               <ProtectedRoute>
                 <DashboardPage />
+              </ProtectedRoute>
+            )}
+          />
+          <Route
+            path="/trips/:id"
+            element={(
+              <ProtectedRoute>
+                <TripDetailPage />
               </ProtectedRoute>
             )}
           />

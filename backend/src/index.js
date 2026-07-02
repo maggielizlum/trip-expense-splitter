@@ -3,6 +3,8 @@ import cors from 'cors';
 import express from 'express';
 import pool, { pingDatabase } from './db.js';
 import authRoutes from './routes/auth.js';
+import tripRoutes from './routes/trips.js';
+import userRoutes from './routes/users.js';
 
 const app = express();
 const port = Number(process.env.PORT) || 3001;
@@ -39,6 +41,8 @@ app.get('/api/health/tables', async (_req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/trips', tripRoutes);
+app.use('/api/users', userRoutes);
 
 app.listen(port, () => {
   console.log(`Trip Splitter API listening on http://localhost:${port}`);

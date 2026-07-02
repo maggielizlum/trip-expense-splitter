@@ -28,6 +28,15 @@ export async function apiFetch(path, options = {}) {
     headers,
   });
 
+  if (response.status === 204) {
+    if (!response.ok) {
+      const error = new Error('Request failed');
+      error.status = response.status;
+      throw error;
+    }
+    return null;
+  }
+
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
