@@ -2,6 +2,8 @@ import { Router } from 'express';
 import pool from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { requireTripMember } from '../middleware/trip.js';
+import expenseRoutes from './expenses.js';
+import { calculateBalances, suggestSettlements } from '../services/balances.js';
 
 const router = Router();
 
@@ -193,5 +195,43 @@ router.delete('/:id/members/:userId', requireTripMember, async (req, res) => {
     res.status(500).json({ error: 'Could not remove member' });
   }
 });
+
+router.get('/:id/balances', requireTripMember, async (req, res) => {
+  try {
+    const [memberRows] = await pool.query(
+      `SELECT u.id, u.display_name, u.username
+       FROM trip_members tm
+       JOIN users u ON u.id = tm.user_id
+       WHERE tm.trip_id = ?`,
+      [req.tripId],
+    );
+
+    const [expenseRows] = await pool.query(
+      'SELECT id, amount, paid_by_user_id FROM expenses WHERE trip_id = ?',
+      [req.tripId],
+    );
+
+    const members = memberRows.map((row) => ({
+      id: row.id,
+      displayName: row.display_name,
+      username: row.username,
+    }));
+
+    const expenses = expenseRows.map((row) => ({
+      amount: Number(row.amount),
+      paidByUserId: row.paid_by_user_id,
+    }));
+
+    const balances = calculateBalances(members, expenses);
+    const settlements = suggestSettlements(balances);
+
+    res.json({ balances, settlements });
+  } catch (error) {
+    console.error('Get balances failed:', error.message);
+    res.status(500).json({ error: 'Could not calculate balances' });
+  }
+});
+
+router.use('/:id/expenses', requireTripMember, expenseRoutes);
 
 export default router;
